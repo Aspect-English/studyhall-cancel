@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aspect K書會館｜取消預約</title>
+
+  <style>
+    body {
+      font-family: "Microsoft JhengHei", Arial, sans-serif;
+      background: #f5f1e8;
+      padding: 20px;
+      margin: 0;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      text-align: center;
+      color: #8b3a0e;
+      font-size: 40px;
+      margin-bottom: 20px;
+    }
+
+    .box {
+      background: white;
+      border-radius: 14px;
+      padding: 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    }
+
+    h2 {
+      color: #33;
+      font-size: 20px;
+      margin-top: 0;
+      margin-bottom: 12px;
+      border-left: 4px solid #8b3a0e;
+      padding-left: 10px;
+    }
+
+    p {
+      color: #666;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      color: #555;
+      margin-top: 15px;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      margin-top: 8px;
+      margin-bottom: 5px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+      box-sizing: border-box;
+      background-color: #fafafa;
+    }
+
+    /* 唯讀輸入框的樣式，提示使用者這些由連結帶入 */
+    input:read-only {
+      background-color: #eee;
+      color: #666;
+      cursor: not-allowed;
+    }
+
+    button {
+      width: 100%;
+      border: none;
+      background: #8b3a0e;
+      color: white;
+      border-radius: 10px;
+      padding: 14px 16px;
+      cursor: pointer;
+      font-size: 17px;
+      margin-top: 20px;
+      font-weight: bold;
+      transition: background 0.2s;
+    }
+
+    button:hover {
+      background: #722f0b;
+    }
+
+    button:disabled {
+      background: #bbb;
+      cursor: not-allowed;
+    }
+
+    #resultText {
+      white-space: pre-line;
+      line-height: 1.8;
+      font-weight: 500;
+      color: #222;
+      background: #fdfcf7;
+      padding: 15px;
+      border-radius: 8px;
+      border: 1px dashed #e6dfd3;
+    }
+
+    .back-link {
+      display: block;
+      text-align: center;
+      margin-top: 15px;
+      color: #8b3a0e;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    
+    .back-link:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+
+<body>
+  <!-- 用來接收表單隱密提交的隱藏 iframe，避免網頁跳轉 -->
+  <iframe name="hidden_iframe" style="display:none;"></iframe>
+
+  <div class="container">
+    <h1>Aspect K書會館｜取消預約</h1>
+
+    <div class="box">
+      <h2>取消預約確認</h2>
+      <p>
+        請確認以下資料是否正確。<br>
+        ※ 僅可於預約日前自行取消。<br>
+        ※ 預約當天請私訊官方 LINE，由櫃台協助取消。
+      </p>
+
+      <label>預約日期</label>
+      <input type="date" id="cancelDate" readonly />
+
+      <label>預約電話</label>
+      <input id="cancelPhone" placeholder="請輸入預約電話" readonly />
+
+      <label>預約 Email</label>
+      <input id="cancelEmail" placeholder="請輸入預約 Email" readonly />
+
+      <label>取消驗證碼</label>
+      <input id="cancelToken" placeholder="系統會由信件連結自動帶入" readonly />
+
+      <button type="button" id="cancelBtn" onclick="cancelBooking()">確認取消預約</button>
+    </div>
+
+    <div class="box">
+      <h2>取消結果</h2>
+      <p id="resultText">尚未執行取消預約程序</p>
+      <a class="back-link" href="https://github.io">返回預約頁面</a>
+    </div>
+  </div>
+
+  <!-- 引入 Supabase SDK -->
+  <script src="https://jsdelivr.net"></script>
+
+  <script>
+    // 1. 初始化 Supabase 用戶端
+    const supabaseUrl = "https://supabase.co";
+    const supabaseKey = "sb_publishable_JTcWsklR-rYX5AqKYxdymQ_b746IsEe";
+    const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
+
+    // 2. 您的 Google Apps Script 網路應用程式網址
+    const SCRIPT_URL = "https://google.com";
+
+    // 取得今天日期的字串格式 (YYYY-MM-DD)
+    function getTodayString() {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, "0");
+      const dd = String(today.getDate()).padStart(2, "0");
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    // 從網址 URL 參數分析並自動填入表單
+    function fillFormFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+
+      const date = params.get("date");
+      const phone = params.get("phone");
+      const email = params.get("email");
+      const token = params.get("token");
+
+      if (date) document.getElementById("cancelDate").value = date;
+      if (phone) document.getElementById("cancelPhone").value = phone;
+      if (email) document.getElementById("cancelEmail").value = email;
+      if (token) document.getElementById("cancelToken").value = token;
+    }
+
+    // 點擊取消預約的主功能
+    async function cancelBooking() {
+      const cancelDate = document.getElementById("cancelDate").value;
+      const cancelPhone = document.getElementById("cancelPhone").value.trim();
+      const cancelEmail = document.getElementById("cancelEmail").value.trim();
+      const cancelToken = document.getElementById("cancelToken").value.trim();
+
+      const cancelBtn = document.getElementById("cancelBtn");
+      const resultText = document.getElementById("resultText");
+
+      // 🔥 智慧防呆優化：如果輸入框讀取失敗，直接重新自網址列攔截參數
+      const urlParams = new URLSearchParams(window.location.search);
+      const finalDate = cancelDate || urlParams.get("date");
+      const finalPhone = cancelPhone || urlParams.get("phone") || "";
+      const finalEmail = cancelEmail || urlParams.get("email") || "";
+      const finalToken = cancelToken || urlParams.get("token") || "";
+
+      // 精準診斷哪一項參數缺失
+      let missingFields = [];
+      if (!finalDate) missingFields.push("預約日期");
+      if (!finalPhone) missingFields.push("預約電話");
+      if (!finalEmail) missingFields.push("預約 Email");
+      if (!finalToken) missingFields.push("取消驗證碼");
+
+      if (missingFields.length > 0) {
+        alert("錯誤：網址參數不完整！\n系統偵測到缺少：" + missingFields.join("、") + "\n\n請確認您點擊的信件網址是否完整，或聯繫櫃檯人員。");
+        return;
+      }
+
+      const todayString = getTodayString();
+
+      // 日期限制檢查
+      if (finalDate < todayString) {
+        alert("此預約日期已過，無法透過系統辦理取消。請私訊官方 LINE 聯繫櫃檯。");
+        return;
+      }
+
+      if (finalDate === todayString) {
+        alert("預約當天無法透過網頁自行取消！請立即私訊官方 LINE，由櫃檯人員手動為您處理。");
+        return;
+      }
+
+      // 二次彈窗確認
+      const confirmCancel = confirm("確定要取消這一天的預約嗎？\n預約日期：" + finalDate);
+      if (!confirmCancel) return;
+
+      // 鎖定按鈕，防止重複點擊
+      cancelBtn.disabled = true;
+      cancelBtn.innerText = "取消處理中...";
+      resultText.innerText = "正在連線資料庫取消預約，請稍候...";
+
+      // 3. 至 Supabase 查詢對應的有效預約紀錄
+      const { data, error } = await supabaseClient
+        .from("reservations")
+        .select("id, booking_date, time_slot, row_group, user_name, phone, email, status, cancel_token")
+        .eq("booking_date", finalDate)
+        .eq("phone", finalPhone)
+        .eq("email", finalEmail)
+        .eq("cancel_token", finalToken)
+        .eq("status", "booked");
+
+      if (error) {
+        alert("查詢失敗：" + error.message);
+        resultText.innerText = "資料庫連線失敗，請稍後再試。";
+        cancelBtn.disabled = false;
+        cancelBtn.innerText = "確認取消預約";
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        alert("查無此可取消的預約。可能該預約先前已取消，或驗證資料不符。");
+        resultText.innerText = "查無符合條件的有效預約。";
+        cancelBtn.disabled = false;
+        cancelBtn.innerText = "確認取消預約";
+        return;
+      }
+
+      // 取得所有相符的資料 ID 陣列
+      const ids = data.map(item => item.id);
+
+      // 4. 更新 Supabase 資料庫中的預約狀態
+      const { error: updateError } = await supabaseClient
+        .from("reservations")
+        .update({
+          status: "cancelled",
+          note: "使用者網頁自行取消"
+        })
+        .in("id", ids);
+
+      if (updateError) {
+        alert("更新狀態失敗：" + updateError.message);
+        resultText.innerText = "資料庫更新失敗，請稍後再試。";
+        cancelBtn.disabled = false;
+        cancelBtn.innerText = "確認取消預約";
+        return;
+      }
+
+      // 解析成功取消的客戶資訊明細（新增防呆：確保資料陣列能被正確解開）
+      const firstRecord = data[0];
+      const cancelledName = firstRecord.user_name || "顧客";
+      const cancelledTimes = data.map(item => item.time_slot).join("、");
+      const cancelledRows = data.map(item => item.row_group).join("、");
+
+      // 畫面上更新明細顯示
+      resultText.innerText =
+        "🎉 預約取消成功！\n" +
+        "---------------------------\n" +
+        "顧客姓名：" + cancelledName + "\n" +
+        "預約日期：" + finalDate + "\n" +
+        "取消時段：" + cancelledTimes + "\n" +
+        "取消座位：" + cancelledRows + "\n" +
+        "聯絡電話：" + finalPhone;
+      
+      // 5. 打包完整明細，發送給 Google Apps Script (GAS) 
+      const payload = {
+        action: "cancel",
+        token: finalToken,
+        email: finalEmail,       // 客戶的收件信箱
+        userName: cancelledName,   // 客戶姓名
+        date: finalDate,         // 預約日期
+        times: cancelledTimes,     // 預約時段
+        rows: cancelledRows,       // 座位排位資訊
+        phone: finalPhone        // 電話號碼
+      };
+      
+      // 動態建立虛擬 Form 表單並提交給隱藏的 iframe 
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = SCRIPT_URL;
+      form.target = "hidden_iframe";
+
+      const input = document.createElement("input");
+      input.type = "hidden";
+      input.name = "payload";
+      input.value = JSON.stringify(payload);
+
+      form.appendChild(input);
+      document.body.appendChild(form);
+      form.submit();    
+
+      // 結束處理流程
+      alert("預約已順利取消！系統目前正在同步更新 Google 試算表並發送確認通知信。");
+      cancelBtn.innerText = "預約已成功取消";
+    }
+
+    // 網頁載入完成後，自動執行網址參數帶入
+    window.addEventListener("DOMContentLoaded", fillFormFromUrl);
+  </script>
+</body>
+</html>
